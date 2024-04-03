@@ -1,7 +1,3 @@
-# saph
- A Lazarus package to simplify messaging, signalling and IPC
-(Work in progress)
-
 # Inspiration
 I wanted to have a simple way to implement the kind of refresh capabilities of Excel and React/VueJs/AlpineJS inside a Lazarus form. This library draws inspiration from that paradigm. I am building complex UI in Lazarus by dynamically intantiating frames inside a scroll box, which then means that I would need an easy way to listen for events from child controls in order to made decisions at the form level. For instance, in a list of 20 frames inside a scroll box, I want to delete frame 14. The main form needs to know that the user has clicked on the delete button that is placed inside the frame. The best way would be to just call `delButton.signal('delete'); ` which will inform the containing form. The scroll box can also listen for the "delete' signal and do specific things - similar to how browser applications work with modern JS frameworks.
 
