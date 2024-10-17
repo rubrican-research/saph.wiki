@@ -1,3 +1,5 @@
+
+![saph-logo](https://github.com/user-attachments/assets/53aa2749-83ee-4c2e-847f-222cffe61fe4)
 # Saph: Lazarus package for complex GUI
 This is a library to make coding complex GUIs in Lazarus easier. Broad functional goals:
 
