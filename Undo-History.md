@@ -44,7 +44,7 @@ A distinction is made between the term "position" and "index".
 
 ## generic GUndoHistory
 
-#### `function histCount: integer; // count of history;`
+#### `function histCount: integer;`
 Returns how many items are currently in history. Once it exceeds the library limit, this function will always return the limit value.
 #### `function histVal( _pos: integer = 0): T; virtual;`
 Returns the value stored at the position.
