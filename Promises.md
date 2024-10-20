@@ -84,7 +84,7 @@ First off, before using a  Promise in your application, you would have to derive
 The main point here is that such code makes it highly readable and maintainable. I have found this to not be the case when examining JavaScript codebases that were not put together thoughtfully. Creating a level of self-explanatory code is a matter of personal discipline. Object Pascal, on the other hand offers you an intrinsic module structure that encourages  that personal discipline. (imho).
 
 ## Resolving and Rejecting based on return value
-I realized quickly that in Object Pascal, I would need to use function return values to inform the calling function what I intended to do with  - whether I want to resolve or reject.  My first iterations of this used resolve and reject as function pointers that I call from the promise function. But, because function pointers would have fixed parameters, achieving invocation freedom would then required parameters to be passed as pointers, which in turn would complicated the function body. 
+I realized that I would need to use function return values to inform the calling function what I intended to do with  - whether I want to resolve or reject.  My first iterations of this used resolve and reject as function pointers that I call from the promise function. But, because function pointers would have fixed parameters, achieving invocation freedom would then required parameters to be passed as pointers, which in turn would complicated the function body. 
 
 The choice to send reject and resolve as object instances (which are instantiated from the ClassType variables passed to the Promise factory) make the code easier to follow and maintain.
 
@@ -97,7 +97,192 @@ Javascript promises are chainable with `then()`.  This posed somewhat of a chall
 
 The current iteration stores each promise call in a list. Calling `then()` adds a call to the list. The `run()` method iterates through the list and calls the promise methods in the order they were added.
 
-Unlike the Javascript implementation, `then()` does not return a new object. It returns the same object for method chaining.
+Unlike the Javascript implementation, `then_()` does not return a new object. It returns the same object for method chaining.
+
+Chaining execFunctions is done by calling `then_()`.
+***Note:*** The underscore in `then_()` is necessary because "then" is an Object Pascal reserved word.
+```
+        function then_ (
+			        _execFunc: TPromiseExecFunction; 
+			        _resolveClass : TPResolveClass = nil; 
+			        _rejectClass  : TPRejectClass = nil): TPromise; overload;
+			    
+        function then_ (
+		        _execFunc: TPromiseExecFunction;
+		        _resolveFactory: TPResolveFactory; 
+		        _rejectFactory: TPRejectFactory;
+		        _errorFactory: TPromiseErrorFactory): TPromise; overload;
+
+```
+
+When you do not provide resolve or reject instance generators, TPromise assigns the  default TPResolve and TPReject instance generators, both for class types and factory methods. 
+
+  Ddefault values are not provided in  second `then_() `call in order to differentiate this call from the previous one. having all nil default parameters makes it impossibel for the compiler to decide which overloaded then_() is being invoked.
+
+# Usage
+After you add saph30 package to your project, include `saph.promise` into your uses clause.  It is best to make use of the factory functions defined in the unit to instantiate the needed objects.
+
+## Free after run
+It is important to note that all objects that are instantiated within the promise are freed by the promise. You don't have to explicitly free any object instance that is part of the Promise structure. 
+
+Also, every Promise object is automatically freed after `run()` is completed. You should never call `_promise.Free();` 
+
+This is core part of the design. The rationale is that a promise action is atomic and you should not be able to re-run a promise without reinitializing all the necessary state variables. 
+
+## Promise object
+Use the `Promise()` function to instantiate a promise object. It just makes the code cleaner to read. There are two distinct ways to use promises:
+1. ***Using factory methods***: You don't need to derive any classes from TPromise, TPResolve or TPReject.
+2. ***Using classes***: Defining descendants of TPromise, TPResolve, TPReject.
+Regardless of how you choose to use Promises, the common element is the Promise Execute Function pointer that is required by every instance of a Promise, which contains the code that needs to execute inside a Promise structure.
+### Using factory methods
+You can instantiate a TPromise object by providing factory methods that instantiate TPResolve and TPReject objects respectively. Factory methods give you the flexibility to initialize the objects, inject dependencies and so on before they are used inside the Promise.  
+
+```
+function Promise(
+			_execFunc: TPromiseExecFunction; 
+			_resolveFactory : TPResolveFactory; 
+			_rejectFactory  : TPRejectFactory = nil; 
+			_errorFactory: TPromiseErrorFactory = nil): TPromise;
+```
+
+### Using classes
+You need to provide 3 parameters
+1. Pointer to the Execute function (see below)
+2. Class reference of the TPResolve class that should be instantiated and passed to the promise execute function.
+3. Class reference to the TPReject class that should be instantiated and passed to the promise execute function.
+```
+var
+    _promise: TPromise;
+begin
+    {Tests all the different ways in which we can define a promise}
+    _promise := Promise(@loadAppointments, TPResolve, TPReject);
+    _promise.then_(@sortAppointments, TAppointmentsResolve)
+            .then_(@filterAppointments)
+            .then_(@displayAppointments)
+
+            .catch_(TPromiseError)
+            .finally_(@doneLoadingAppointments);
+
+    _promise.OnResolved := @OnResolved;
+    _promise.OnRejected := @OnRejected;
+    _promise.OnException:= @loadingFailed;
+
+    _promise.run;
+
+end;
+
+```
+
+You can chain promise execute methods with `then_()`
+Once the promise has been instantiated, you can call the `run()` method to run the promise.
+## Execute function
+This is the method that implements the actions you want to perform inside a promise construct.
+The signature of the method has to match: 
+```
+    TPromiseExecFunction    = function (
+									    constref _resolve: TPResolve;
+									    constref _reject: TPReject
+									    ): TPromiseExecFuncResult of object;
+```
+
+When this function is called by the promise, it sends an instance of the configured Resolve object and the Reject object. Note that for each execFunc that is chained to the Promise, you can provide a different implementation of Resolve and Reject when you
+
+You have to return a TPromiseExecFunctResult object from your method. If you don't, it raises an Access Violation. Use a the factory function (below) to instantiate a proper return value.
+### Returning data
+As with the Javascript version of Promise, you can send data as a TJSONObject instance with the result. When you send data, this data is made available to the **next** promise Execute function that is chained to the promise with `then()`. The data is sent in with resolve object instance.  
+
+All data objects are freed by the Promise.
+
+#### Example
+```
+function TForm3.sortAppointments(constref _resolve: TPResolve; constref
+	_reject: TPReject): TPromiseExecFuncResult;
+begin
+    Memo1.lines.add('sortAppointments');
+
+    {Data available from previous Promise execute function}
+    if assigned(_resolve.json) then
+        Memo1.Lines.Add(_resolve.json.AsJSON);
+
+    _resolve.Execute; // explicite call to resolve. Can be omitted if you return the required result (below)
+
+    // Returning data as the second parameter
+    Result := PromiseResult(promiseResolved,
+					 TJSONObject.Create([
+						    'sorted_appointments', 
+						    TJSONArray.Create(['A', 'AB', 'AC'])
+						    ])
+			   );
+end;
+```
+
+### Return values from an execFunc
+The Enum NPromise result is a field of the TPromiseResult object. The value returned is handled inside the `run()` function of TPromise
+
+```
+    NPromiseResult = (promiseUnknown,
+                      promiseInit,          // Init value
+                      promiseRunning,       // The action is still running
+                      promiseResolved,      // The action is resolved
+                      promiseRejected,      // The action is rejected
+                      promiseException,     // The action resulted in an error
+                      promiseTimeOut,
+                      promiseKilled
+                    );
+```
+
+The chain of promise calls is broken at the first instance of the promise result being equal to `promiseRejected` and above.
+
+An exception is raised for promise results being equal to `promiseException` and above. There is no exception raised on `promiseReject` even though the chain of promise functions is broken.
 
 
 
+
+
+```
+									    
+    TPromiseResolvedMeth    = procedure(constref _resolve: TPResolve) of object;
+    
+    TPromiseRejectedMeth    = procedure(constref _reject: TPReject) of object;
+    TPromiseCatchMeth       = procedure(constref _catch:  TPromiseError) of object;
+
+```
+
+# Exception
+Like the resolve and reject classes, the library also contains a class that handles the errors: `TPromiseError`. You can customize the error class by declaring a derived class and chain it to the the Promise object using
+```
+function catch_(_errClass: TPromiseErrorClass): TPromise; overload;
+```
+
+Whenever the Promise encounters an exception, an instance of the TPromiseErrorClass is used to handle the exception.
+
+# Event Handlers
+In addition to resolve, reject and error classes, Promises also expose event handlers that you can bind to the Promise object to send control to the respective methods depending on the result of your promise execFunc.
+```
+        OnInit       : TNotifyEvent;
+        OnResolved   : TPromiseResolvedMeth;
+        OnRejected   : TPromiseRejectedMeth;
+        OnException  : TPromiseCatchMeth;
+        OnTimeOut    : TPromiseCatchMeth;
+        OnKilled     : TPromiseCatchMeth;
+        OnFinally    : TNotifyEvent; // Will be called only 
+							         // if finally_() was not previously set.
+```
+Using these Event handlers, you can use  a promise object without declaring any additional classes or supplying additional parameters. You simply assign the necessary event handler methods (that match the parameter list as defined by the the method pointer type). Your code could look like this.
+```
+var
+	_promise: TPromise;
+begin
+	_promise := Promise(@loadCustomers); // use default reject, resolve objects
+	_promise.OnResoved := @customersLoaded;
+	_promise.OnRejected:= @loadingError;
+	_promise.OnException:= @loadingException;
+	
+	_promise.run;
+end;
+```
+
+# Async and Threaded runs
+It is planned to implement the `run()` method to execute inside an `Application.QueueAsyncCall()` method or to run inside a thread. This would make the invocation of a Promise a non-blocking operation.
+
+*To be done*
