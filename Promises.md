@@ -93,6 +93,11 @@ So, you in addition to setting the required data to the resolve or reject object
 Because the design required the use of function return values, I moved the invocation of the `resolve.execute` or `reject.execute` to the `Promise.run` function.  You can call resolve.execute within the promise function. There is no programmatic way to prevent that. However in order to guranatee that `resolve.execute` will be called even when you forget to call it explicitly, I implemented a call counter in the `TPromiseCallback` function that executes the `.execute` procedure only once in the lifetime of the object. So, if you call `.execute` inside your promise method, it won't be called again. If you forget to call it, it **will be called** in the `Promise.Run() `method.
 
 ### Chainablility
+Javascript promises are chainable with `then()`.  This posed somewhat of a challenge to implement in Object Pascal. 
+
+The current iteration stores each promise call in a list. Calling `then()` adds a call to the list. The `run()` method iterates through the list and calls the promise methods in the order they were added.
+
+Unlike the Javascript implementation, `then()` does not return a new object. It returns the same object for method chaining.
 
 
 
