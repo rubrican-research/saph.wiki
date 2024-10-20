@@ -65,10 +65,10 @@ begin
 ...
 ...
 	appointmentPromise := Promise(
-								@makeAppointment,
-								TResolveMakeAppointment,    //Class. not object
-								TRejectMakeAppointment      //Class. not object
-							);
+					@makeAppointment,
+					TResolveMakeAppointment,    //Class. not object
+					TRejectMakeAppointment      //Class. not object
+			 	);
 							
 	appointmentPromise.run;
 	
@@ -79,9 +79,9 @@ end;
 # Design considerations
 I discovered many things while trying to recreate this functionality but mostly I recognized some of the core differences of trying to achieve invocation freedom within a strictly typed language that is quite attractive about untyped scripting languages. One would have to approach the problem differently. There can be no one-to-one comparison between the two language paradigms (this is probably a redundant statement from my side).
 ## Self-explanatory code
-First off, before using a  Promise in your application, you would have to derive the necessary subclasses for resolve and reject in order to handle the logic specific to the operation you are implementing. Although this seems to be quite tedious at first, the most obvious advantage to this approach is that the added tedium automatically prepares your code to be documented. You know immediately when you instantiate your promise, exactly what logic will be executed. Your resolve and reject classes can long and complex but they are all together in their own module (unit). When you come back to your code a year later, you can immediately find your way around the business rule. You can easily derive from your  Resolve class to implement a new or different business rule. 
+First off, before using a  Promise in your application, you would have to derive the necessary sub-classes for resolve and reject in order to handle the logic specific to the operation you are implementing. Although this seems to be quite tedious at first, the most obvious advantage to this approach is that the added tedium automatically prepares your code to be documented. You know immediately when you instantiate your promise, exactly what logic will be executed. Your resolve and reject classes can long and complex but they are all together in their own module (unit). When you come back to your code a year later, you can immediately find your way around the business rule. You can easily derive from your  Resolve class to implement a new or different business rule. 
 
-The main point here is that such code makes it highly readable and maintainable. I have found this to not be the case when examining JavaScript codebases that were not put together thoughtfully. Creating a level of self-explanatory code is a matter of personal discipline. Object Pascal, on the other hand offers you an intrinsic module structure that encourages  that personal discipline. (imho).
+The main point here is that such code makes it highly readable and maintainable. I have found this to not be the case when examining JavaScript code-bases that were not put together thoughtfully. Creating a level of self-explanatory code is a matter of personal discipline. Object Pascal, on the other hand offers you an intrinsic module structure that encourages  that personal discipline. (imho).
 
 ## Resolving and Rejecting based on return value
 I realized that I would need to use function return values to inform the calling function what I intended to do with  - whether I want to resolve or reject.  My first iterations of this used resolve and reject as function pointers that I call from the promise function. But, because function pointers would have fixed parameters, achieving invocation freedom would then required parameters to be passed as pointers, which in turn would complicated the function body. 
@@ -90,7 +90,7 @@ The choice to send reject and resolve as object instances (which are instantiate
 
 So, you in addition to setting the required data to the resolve or reject object, you have to indicate in your function return value whether you have resolved the promise or rejected it. You can also raise an exception, which is caught in the Promise.run function, which in turn calls "catch".
 
-Because the design required the use of function return values, I moved the invocation of the `resolve.execute` or `reject.execute` to the `Promise.run` function.  You can call resolve.execute within the promise function. There is no programmatic way to prevent that. However in order to guranatee that `resolve.execute` will be called even when you forget to call it explicitly, I implemented a call counter in the `TPromiseCallback` function that executes the `.execute` procedure only once in the lifetime of the object. So, if you call `.execute` inside your promise method, it won't be called again. If you forget to call it, it **will be called** in the `Promise.Run() `method.
+Because the design required the use of function return values, I moved the invocation of the `resolve.execute` or `reject.execute` to the `Promise.run` function.  You can call resolve.execute within the promise function. There is no programmatic way to prevent that. However in order to guarantee that `resolve.execute` will be called even when you forget to call it explicitly, I implemented a call counter in the `TPromiseCallback` function that executes the `.execute` procedure only once in the lifetime of the object. So, if you call `.execute` inside your promise method, it won't be called again. If you forget to call it, it **will be called** in the `Promise.Run() `method.
 
 ## Chainablility
 Javascript promises are chainable with `then()`.  This posed somewhat of a challenge to implement in Object Pascal. 
@@ -117,7 +117,7 @@ Chaining execFunctions is done by calling `then_()`.
 
 When you do not provide resolve or reject instance generators, TPromise assigns the  default TPResolve and TPReject instance generators, both for class types and factory methods. 
 
-  Ddefault values are not provided in  second `then_() `call in order to differentiate this call from the previous one. having all nil default parameters makes it impossibel for the compiler to decide which overloaded then_() is being invoked.
+Default values are not provided in  second `then_() `call in order to differentiate this call from the previous one. having all nil default parameters makes it impossible for the compiler to decide which overloaded then_() is being invoked.
 
 # Usage
 After you add saph30 package to your project, include `saph.promise` into your uses clause.  It is best to make use of the factory functions defined in the unit to instantiate the needed objects.
@@ -139,10 +139,10 @@ You can instantiate a TPromise object by providing factory methods that instanti
 
 ```
 function Promise(
-			_execFunc: TPromiseExecFunction; 
-			_resolveFactory : TPResolveFactory; 
-			_rejectFactory  : TPRejectFactory = nil; 
-			_errorFactory: TPromiseErrorFactory = nil): TPromise;
+		_execFunc: TPromiseExecFunction; 
+		_resolveFactory : TPResolveFactory; 
+		_rejectFactory  : TPRejectFactory = nil; 
+		_errorFactory: TPromiseErrorFactory = nil): TPromise;
 ```
 
 ### Using classes
@@ -180,14 +180,14 @@ This is the method that implements the actions you want to perform inside a prom
 The signature of the method has to match: 
 ```
     TPromiseExecFunction    = function (
-									    constref _resolve: TPResolve;
-									    constref _reject: TPReject
-									    ): TPromiseExecFuncResult of object;
+					constref _resolve: TPResolve;
+					constref _reject: TPReject
+					): TPromiseExecFuncResult of object;
 ```
 
 When this function is called by the promise, it sends an instance of the configured Resolve object and the Reject object. Note that for each execFunc that is chained to the Promise, you can provide a different implementation of Resolve and Reject when you
 
-You have to return a TPromiseExecFunctResult object from your method. If you don't, it raises an Access Violation. Use a the factory function (below) to instantiate a proper return value.
+You have to return a TPromiseExecFuncResult object from your method. If you don't, it raises an Access Violation. Use a the factory function (below) to instantiate a proper return value.
 ### Returning data
 As with the Javascript version of Promise, you can send data as a TJSONObject instance with the result. When you send data, this data is made available to the **next** promise Execute function that is chained to the promise with `then()`. The data is sent in with resolve object instance.  
 
@@ -204,7 +204,7 @@ begin
     if assigned(_resolve.json) then
         Memo1.Lines.Add(_resolve.json.AsJSON);
 
-    _resolve.Execute; // explicite call to resolve. Can be omitted if you return the required result (below)
+    _resolve.Execute; // explicit call to resolve. Can be omitted if you return the required result (below)
 
     // Returning data as the second parameter
     Result := PromiseResult(promiseResolved,
@@ -234,10 +234,6 @@ The Enum NPromise result is a field of the TPromiseResult object. The value retu
 The chain of promise calls is broken at the first instance of the promise result being equal to `promiseRejected` and above.
 
 An exception is raised for promise results being equal to `promiseException` and above. There is no exception raised on `promiseReject` even though the chain of promise functions is broken.
-
-
-
-
 
 ```
 									    
