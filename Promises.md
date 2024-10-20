@@ -33,7 +33,7 @@ function promise(
 
 Further we can define specific implementations of the resolve class and use that to invoke `promise()`
 
-*Note: This is representative. It is not an actual example *
+*Note: This is representative. It is not an actual example*
 ```
 type
 	TResolveMakeAppointment = class(TResolve)
